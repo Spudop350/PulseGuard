@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: pulseguard-hospitals
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt gunicorn
+    startCommand: gunicorn --chdir backend --workers 1 --threads 4 --timeout 180 --bind 0.0.0.0:$PORT hosted:app
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.12"
+      - key: DEMO_PASSWORD
+        generateValue: true
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"

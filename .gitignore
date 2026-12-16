@@ -1,0 +1,6 @@
+data/*.npz
+*.zip
+.env*
+.venv/
+__pycache__/
+node_modules/
