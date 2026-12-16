@@ -1,0 +1,374 @@
+aside button:disabled,
+.setupSteps button:disabled {
+  cursor: default;
+  opacity: 0.53;
+}
+aside button:disabled:hover {
+  background: transparent;
+  border-color: transparent;
+  color: #a9bad3;
+}
+.setupSteps,
+.trainPanel,
+.cardActions,
+.counts,
+.fileName {
+  display: flex;
+  align-items: center;
+}
+.setupSteps {
+  gap: 18px;
+  color: #53708f;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 14px;
+}
+.setupSteps button {
+  color: #b2c3dc;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  white-space: nowrap;
+}
+.setupSteps b {
+  font-size: 11px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: #162339;
+}
+.setupSteps [aria-current] {
+  color: #89c2ff;
+}
+.setupSteps [aria-current] b {
+  background: #1a3c67;
+}
+.setupSteps svg:first-child {
+  color: var(--mint);
+}
+.clients {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 17px;
+}
+.clientCard {
+  padding: 19px;
+  position: relative;
+  background: linear-gradient(145deg, #142237, #101927 70%);
+}
+.clientCard .tile {
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+  color: var(--tone);
+}
+.clientTag {
+  font-size: 12px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+  padding: 5px 9px;
+  border-radius: 7px;
+}
+.networkBox {
+  margin: 18px 0 12px;
+  padding: 10px 6px;
+  border-radius: 11px;
+  background:
+    radial-gradient(#22324c 1px, transparent 1px) 0 0 / 14px 14px,
+    radial-gradient(
+      ellipse at center,
+      color-mix(in srgb, var(--tone) 8%, #091323),
+      #0a1321
+    );
+  border: 1px solid #22324a;
+}
+.netArt {
+  display: block;
+  width: 100%;
+  height: 119px;
+  color: var(--tone);
+}
+.netArt path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.25;
+}
+.learned path {
+  opacity: 0.48;
+}
+.netArt .pulsePath {
+  stroke-dasharray: 15 85;
+  stroke-linecap: round;
+  stroke-width: 2;
+  opacity: 0.99;
+  animation: travel 1.4s linear infinite;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+.learning .neuron {
+  animation: fire 1.4s ease-in-out infinite;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+@keyframes travel {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes fire {
+  0%,
+  100% {
+    transform: scale(0.8);
+  }
+  50% {
+    transform: scale(1.25);
+    filter: drop-shadow(0 0 5px currentColor);
+  }
+}
+.localStatus,
+.localScore {
+  color: var(--tone);
+  font-size: 13px;
+}
+.localStatus span,
+.fileName,
+.counts {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sourceLabel {
+  display: grid;
+  gap: 7px;
+  font-size: 12px;
+  margin: 18px 0 9px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  color: #cbd7ea;
+}
+.sourceLabel select {
+  width: 100%;
+  font-size: 13px;
+  padding: 10px;
+  min-width: 0;
+}
+.fileName {
+  gap: 6px;
+}
+.fileName span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dist,
+.epochTrack {
+  display: flex;
+  height: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 16px 0 8px;
+  background: var(--tone);
+}
+.dist span {
+  background: #3edbb0;
+}
+.epochTrack {
+  background: var(--line);
+}
+.epochTrack div {
+  background: var(--tone);
+  transition: width 0.2s;
+}
+.counts b {
+  color: var(--tone);
+  font-weight: 600;
+  margin-left: 3px;
+}
+.counts span:first-child b {
+  color: var(--mint);
+}
+.cardActions {
+  gap: 12px;
+  margin-top: 20px;
+  justify-content: space-between;
+}
+.cardActions button,
+.cardActions a {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+}
+.cardActions button {
+  padding: 10px 12px;
+  min-width: 0;
+}
+.cardActions a:hover {
+  text-decoration: underline;
+}
+.trainPanel {
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: linear-gradient(105deg, #122741, #111b2b);
+}
+.trainPanel .row {
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.trainPanel .row > svg {
+  color: var(--blue);
+}
+.trainPanel small {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.5;
+}
+.trainPanel .primary {
+  min-height: 44px;
+}
+.csvGuide {
+  padding: 0 4px;
+}
+.csvGuide summary {
+  cursor: pointer;
+  color: #b9d2f3;
+  font-weight: 500;
+}
+.csvGuide code {
+  display: block;
+  background: #101e34;
+  padding: 14px;
+  border-radius: 8px;
+  color: var(--blue);
+  overflow-wrap: anywhere;
+}
+.setupAlert {
+  padding: 15px;
+  border-radius: 10px;
+}
+.privacy {
+  font-size: 12px;
+  color: var(--muted);
+}
+.privacy svg {
+  color: var(--mint);
+  flex: none;
+}
+.simMode {
+  margin: 15px 0;
+}
+.simMode .datasetSwitch {
+  margin: 0 0 6px;
+}
+.simMode small {
+  display: block;
+  line-height: 1.5;
+}
+@media (max-width: 1230px) {
+  .clientCard {
+    padding: 14px;
+  }
+  .clients {
+    gap: 12px;
+  }
+  .clientCard .between,
+  .cardActions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .cardActions button {
+    padding: 9px;
+  }
+  .clientCard .row {
+    gap: 6px;
+  }
+  .clientTag {
+    font-size: 11px;
+  }
+}
+@media (max-width: 900px) {
+  .clients {
+    grid-template-columns: 1fr;
+  }
+  .networkBox {
+    margin: 8px 0;
+    padding: 3px;
+  }
+  .netArt {
+    height: 84px;
+  }
+  .clientCard .sourceLabel {
+    margin: 10px 0 7px;
+    padding-top: 10px;
+  }
+  .trainPanel {
+    position: sticky;
+    bottom: 8px;
+    z-index: 1;
+    box-shadow: 0 6px 22px #0007;
+    padding: 14px;
+    gap: 10px;
+  }
+  .fitting .sourceLabel,
+  .fitting .cardActions,
+  .fitting .counts,
+  .fitting .dist,
+  .fitting .fileName {
+    display: none;
+  }
+  .fitting .netArt {
+    height: 61px;
+  }
+  .fitting .epochTrack {
+    margin-top: 6px;
+  }
+  .fitting .clientCard {
+    padding: 10px 13px;
+  }
+  .fitting .clientCard .tile {
+    display: none;
+  }
+  .fitting .networkBox {
+    margin: 4px 0;
+  }
+  .fitting .clientCard h3 {
+    font-size: 14px;
+  }
+  .fitting ~ .trainPanel .row {
+    display: none;
+  }
+  .trainPanel .primary {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .cardActions {
+    margin-top: 12px;
+  }
+  .setupSteps {
+    gap: 7px;
+    justify-content: space-between;
+  }
+  .setupSteps button {
+    white-space: normal;
+    font-size: 11px;
+    gap: 5px;
+  }
+  .setupSteps > svg {
+    display: none;
+  }
+  .trainPanel .row {
+    gap: 8px;
+  }
+  .trainPanel .row > svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .netArt * {
+    animation: none !important;
+  }
+  .epochTrack div {
+    transition: none;
+  }
+}
