@@ -42,9 +42,41 @@ def prepare(path):
         more["site"] = [SITES[i-1] if i else SITES[j%3] for j in range(len(more))]
         more["split"] = "train"
         output.append(more)
-    combined = pd.concat(output)
+    original = pd.concat(output)
+    # Preserve all normal examples and each old holdout. Halve only attack training.
+    train = original[(original.split == "train") & (original.label != 0)]
+    parts = [original.drop(index=train.index)]
+    for i in (1,2,3):
+        parts.append(train[train.label == i].sample(9000, random_state=SEED+i))
+
+    # Exclude collisions even for legacy clients without the source port.
+    extra = []
+    for d in pd.read_csv(path, usecols=FEATURES+["attack_category","attack_type"], chunksize=50000):
+        d["label"] = np.select([d.attack_category.eq("ddos"),
+            d.attack_type.eq("os_fingerprinting"), d.attack_type.eq("http_flood")],
+            [4,5,6], default=-1)
+        ok = (d.label>=0) & d.proto.isin(PROTOCOLS) & d.conn_state.isin(STATES)
+        ok &= np.isfinite(d[NUM]).all(axis=1) & (d[NUM]>=0).all(axis=1) & (d.dst_port<=65535)
+        extra.append(d.loc[ok,FEATURES+["label"]])
+    new = pd.concat(extra).drop_duplicates(LEGACY_FEATURES+["label"])
+    new = new.drop_duplicates(LEGACY_FEATURES,keep=False)
+    new = new.merge(original[LEGACY_FEATURES],how="left",on=LEGACY_FEATURES,indicator=True)
+    for i in (4,5,6):
+        part = new[(new.label==i)&(new._merge=="left_only")].drop(columns="_merge")
+        part = part.sample(12000,random_state=SEED+i).copy()
+        part["split"] = np.repeat(["train","validation","test","simulation"],[9000,900,1500,600])
+        part["site"] = np.where(part.split.isin(["train","validation"]),SITES[i-4],"-")
+        parts.append(part)
+    combined = pd.concat(parts,ignore_index=True)
+    assert not combined.duplicated(LEGACY_FEATURES).any()
+    assert len(combined)==93000
     assert combined["src_port"].between(0,65535).all()
     combined.to_csv(DATA,index=False,lineterminator="\n",compression={"method":"gzip","mtime":0})
+    from datasets import Catalog
+    catalog = Catalog()
+    assert not catalog.issue()
+    for site in SITES:
+        (DATA.parent / f"Hospital-{site}.csv").write_text(catalog.download(site), encoding="utf8", newline="")
     print("Wrote",DATA)
 
 if __name__=="__main__":

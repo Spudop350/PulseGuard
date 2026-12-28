@@ -372,3 +372,10 @@ aside button:disabled:hover {
     transition: none;
   }
 }
+
+.counts { flex-direction: column; gap: 5px; align-items: stretch; }
+.counts span { display: flex; justify-content: space-between; }
+.dist span:nth-child(2) { background: #ffb661; }
+.dist span:nth-child(3) { background: #a38aff; }
+.counts span:nth-child(2) b { color: #ffb661; }
+.counts span:nth-child(3) b { color: #a38aff; }

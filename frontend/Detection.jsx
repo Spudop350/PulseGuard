@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import "./detection.css";
 
-const labels = ["Normal", "DoS", "Port scanning", "Brute force"];
+import { labels } from "./labels";
 const number = (n) => n.toLocaleString("en");
 const pct = (x) => (x == null ? "—" : (100 * x).toFixed(2) + "%");
 const rate = (n, d) => (d ? n / d : null);
@@ -33,7 +33,7 @@ function stats(m, i = 3) {
 
 export function StageChart({ models, specialties, firstRound = false }) {
   const [site, setSite] = useState(
-    Object.keys(specialties).find((h) => specialties[h] === "Brute force") ||
+    Object.keys(specialties).find((h) => specialties[h].split(" + ").includes("Brute force")) ||
       "C",
   );
   const [topic, setTopic] = useState(3);
@@ -378,11 +378,11 @@ export default function Detector({ study: s, act, disabled, request }) {
       <div className="uploadPanel">
         <FileSpreadsheet size={24} />
         <div>
-          <h3>{file ? file.name : "2,400 recorded flows"}</h3>
+          <h3>{file ? file.name : "4,200 recorded flows"}</h3>
           <small>
             {file
               ? "Selected CSV · " + number(file.size) + " bytes"
-              : "600 each of DoS, port scanning, brute force and normal traffic"}
+              : "600 normal flows and 600 examples of each of the six attacks"}
           </small>
         </div>
         <label className="batchFile">
@@ -437,8 +437,7 @@ export default function Detector({ study: s, act, disabled, request }) {
         </p>
         <p>
           For an ordered demonstration, use a single column headed <b>label</b>{" "}
-          with one name per line. Supported names are Normal, DoS, Port scanning
-          and Brute force. Each name requests a recorded example from the
+          with one name per line. Supported names are {labels.join(", ")}. Each name requests a recorded example from the
           simulation pool. Examples repeat after 600 of the same type. Only
           files with features test your own traffic.
         </p>
@@ -455,10 +454,7 @@ export default function Detector({ study: s, act, disabled, request }) {
         <div className="studySimButtons">
           {[
             "Random attack",
-            "DoS",
-            "Port scanning",
-            "Brute force",
-            "Normal",
+            ...labels,
           ].map((activity, i) => (
             <button
               key={activity}

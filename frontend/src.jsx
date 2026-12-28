@@ -52,8 +52,8 @@ import { StageChart } from "./Detection";
 import "./style.css";
 import "./setup.css";
 
-const names = ["Normal", "DoS", "Port scanning", "Brute force"],
-  sites = ["A", "B", "C"];
+import { labels as names } from "./labels";
+const sites = ["A", "B", "C"];
 const pages = [
   "Overview Dashboard",
   "Attack Simulation Lab",
@@ -76,7 +76,7 @@ const icons = [
   Database,
   Activity,
 ];
-const colors = ["#36dbb0", "#ff707d", "#a38aff", "#ffb661"],
+const colors = ["#36dbb0", "#ff707d", "#a38aff", "#ffb661", "#64beff", "#ef9ad9", "#e1ce64"],
   blue = "#5faaff";
 const percentFormat = new Intl.NumberFormat("en", {
   style: "percent",
@@ -356,7 +356,7 @@ function Overview({ data, go, select }) {
         {["Predicted attack categories", "Flags by hospital"].map(
           (title, i) => (
             <Panel key={title} title={title}>
-              <Plot h={165}>
+              <Plot h={215}>
                 <BarChart
                   layout="vertical"
                   data={i ? perSite : types.slice(1)}
@@ -371,7 +371,7 @@ function Overview({ data, go, select }) {
                     {...axis}
                     tick={{ fill: "#b4c1d5", fontSize: 12 }}
                     type="category"
-                    width={92}
+                    width={118}
                     dataKey="name"
                   />
                   {tip}
@@ -548,7 +548,7 @@ function Detail({ event: e }) {
         )}
         {!e.version &&
           e.activity !== "Normal" &&
-          e.activity !== e.specialty &&
+          !e.specialty.split(" + ").includes(e.activity) &&
           e.activity !== "Custom" && (
             <small>
               Hospital {e.hospital} learned normal traffic and {e.specialty}{" "}
@@ -587,7 +587,7 @@ function SimulationMode({ varied, setVaried }) {
 function Scenarios({ simulate, busy, topic }) {
   return (
     <div className="scenarios">
-      {[Activity, Waves, ScanLine, KeyRound, Shuffle].map((Icon, i) => (
+      {[Activity, Waves, ScanLine, KeyRound, Network, Target, Server, Shuffle].map((Icon, i) => (
         <button
           key={i}
           disabled={busy}
@@ -602,6 +602,9 @@ function Scenarios({ simulate, busy, topic }) {
               "DoS Attack",
               "Port Scanning",
               "Brute Force Attack",
+              "DDoS Attack",
+              "OS Fingerprinting",
+              "HTTP Flood",
               "Random Network Activity",
             ][i]
           }
@@ -1218,7 +1221,7 @@ function Comparison({ metrics, running = false }) {
     >
       <p>
         {overall
-          ? "Each model is tested on the same 6,000 flows across all four classes."
+          ? "Each model is tested on the same 10,500 flows across all seven classes."
           : "Recall measures how many of the same 1,500 " +
             topic +
             " flows each model identified correctly."}{" "}
@@ -1284,7 +1287,7 @@ function Comparison({ metrics, running = false }) {
         </table>
       </div>
       <small>
-        Change is in percentage points (pp). Local validation uses only two
+        Change is in percentage points (pp). Local validation uses three
         classes and is scored separately.
       </small>
     </Panel>

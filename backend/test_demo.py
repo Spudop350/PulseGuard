@@ -27,16 +27,16 @@ class DemoTests(unittest.TestCase):
         sample=cls.http.get("/api/sample/A").get_data(as_text=True)
         assert post("/api/dataset",json=dict(site="A",source="upload",filename="sample.csv",csv=sample)).json["n"]==24000
         assert post("/api/dataset",json=dict(site="A",source="upload",filename="wrong.csv",csv="a,b")).status_code==400
-        assert post("/api/dataset",json=dict(site="A",source="B")).json["attack"]=="Port scanning"
+        assert post("/api/dataset",json=dict(site="A",source="B")).json["attack"]=="Port scanning + OS fingerprinting"
         assert post("/api/local/train",json={}).status_code==400
-        assert post("/api/dataset",json=dict(site="B",source="A")).json["attack"]=="DoS"
+        assert post("/api/dataset",json=dict(site="B",source="A")).json["attack"]=="DoS + DDoS"
         assert not cls.http.get("/api/state").json["setup"]["issue"]
         post("/api/reset",json={"scope":"setup"})
         with patch("model.time"):
             assert post("/api/local/train",json={}).status_code==202
             assert post("/api/local/train",json={}).status_code==409
             assert post("/api/dataset",json=dict(site="A",source="B")).status_code==409
-            deadline=time.monotonic()+120
+            deadline=time.monotonic()+300
             while cls.http.get("/api/state").json["setup"]["running"]:
                 assert time.monotonic()<deadline
                 time.sleep(.1)
@@ -53,15 +53,15 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(sample,self.http.post("/api/generate",json=dict(activity=activity)).json)
             for j,h in enumerate(SITES,1):
                 e=self.http.post("/api/predict",json={**sample,"hospital":h}).json
-                self.assertIn(e["prediction"],["Normal",LABELS[j]])
-                self.assertEqual(e["prediction"]==activity,i in [0,j])
+                self.assertIn(e["prediction"],["Normal",LABELS[j],LABELS[j+3]])
+                self.assertEqual(e["prediction"]==activity,i in [0,j,j+3])
 
     def test_splits(self):
         d = pd.read_csv(DATA)
         self.assertFalse(d.duplicated(FEATURES).any())
-        self.assertEqual(len(d[d.split=="test"]),6000)
+        self.assertEqual(len(d[d.split=="test"]),10500)
         for i,c in enumerate(fed.clients):
-            self.assertEqual(set(c.y),{0,i+1})
+            self.assertEqual(pd.Series(c.y).value_counts().to_dict(),{0:6000,i+1:9000,i+4:9000})
             self.assertEqual(c.n,24000)
 
     def test_csv_boundaries(self):
@@ -77,18 +77,18 @@ class DemoTests(unittest.TestCase):
         self.assertIsNone(catalog.issue())
         other=Federation(catalog,server.checkpoint)
         self.assertNotEqual(other.digest,fed.digest)
-        self.assertEqual(other.clients[0].attack,2)
-        self.assertEqual(other.clients[1].attack,1)
+        self.assertEqual(other.clients[0].attacks,(2,5))
+        self.assertEqual(other.clients[1].attacks,(1,4))
         with patch("model.time"):
             other.fit_local()
         self.assertEqual(other.predict("A",[other.guided[2]])[0]["prediction"],"Port scanning")
         self.assertEqual(other.predict("B",[other.guided[1]])[0]["prediction"],"DoS")
         other.prepare_specialists()
-        self.assertEqual([entry[0] for entry in other.specialists], [2,1,3])
+        self.assertEqual([entry[0] for entry in other.specialists], [(2,5),(1,4),(3,6)])
         for site, (attack, forest, prior) in zip(other.clients, other.specialists, strict=True):
-            np.testing.assert_array_equal(forest.classes_, [0,site.attack])
-            self.assertEqual(attack,site.attack)
-            self.assertAlmostEqual(prior,np.log(3))
+            np.testing.assert_array_equal(forest.classes_, [0,*site.attacks])
+            self.assertEqual(attack,site.attacks)
+            np.testing.assert_allclose(prior,np.log(1.5))
         x = other.clients[0].vx
         np.testing.assert_allclose(tree_evidence(other.specialists, x),
                                    tree_evidence(reversed(other.specialists), x))
@@ -130,20 +130,20 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(post("/api/train",json={}).status_code,409)
             self.assertEqual(post("/api/reset",json={}).status_code,409)
             self.assertTrue(all(e["version"]==0 for e in same_flow()))
-            deadline = time.monotonic()+90
+            deadline = time.monotonic()+300
             while self.http.get("/api/training").json["running"]:
                 self.assertLess(time.monotonic(),deadline)
                 time.sleep(.05)
         state = self.http.get("/api/state").json
         self.assertIsNone(state["training"]["error"])
         self.assertEqual(len(state["training"]["curve"]),ROUNDS)
-        self.assertEqual(state["metrics"]["shared"]["count"],6000)
+        self.assertEqual(state["metrics"]["shared"]["count"],10500)
         # Compare both classifiers on the same reserved rows, including false alarms.
         shared = state["metrics"]["shared"]
         matrix = np.array(shared["matrix"])
         plain = np.array(shared["fedavg"]["matrix"])
-        np.testing.assert_array_equal(matrix.sum(axis=1), [1500]*4)
-        np.testing.assert_array_equal(plain.sum(axis=1), [1500]*4)
+        np.testing.assert_array_equal(matrix.sum(axis=1), [1500]*7)
+        np.testing.assert_array_equal(plain.sum(axis=1), [1500]*7)
         self.assertGreater(matrix[3,3], plain[3,3] + 300)
         self.assertGreater(matrix[3,3] / 1500, .90)
         self.assertGreater(matrix[3,3] / matrix[:,3].sum(), .80)
@@ -201,8 +201,8 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(a["confidence"],b["confidence"])
             self.assertIn(a["prediction"],LABELS)
             self.assertEqual(a["version"],fed.version)
-        self.assertEqual(self.http.get("/api/stats").json["total"],10)
-        self.assertEqual(len(self.http.get("/api/history").json),10)
+        self.assertEqual(self.http.get("/api/stats").json["total"],16)
+        self.assertEqual(len(self.http.get("/api/history").json),16)
         sample["features"]["duration"]=-1
         self.assertEqual(post("/api/predict",json=sample).status_code,400)
         self.assertEqual(post("/api/generate",json={"activity":"other"}).status_code,400)

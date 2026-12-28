@@ -15,6 +15,19 @@ from model import LABELS, ROUNDS, SITES, encode, parameters
 
 
 class ImprovementTests(unittest.TestCase):
+    def test_two_attack_samples(self):
+        catalog = Catalog()
+        for i, site in enumerate(SITES, 1):
+            info = catalog.info[site]
+            self.assertEqual(info["normal"], 6000)
+            self.assertEqual(info["attackCounts"], {LABELS[i]:9000, LABELS[i+3]:9000})
+            catalog.select(site, "upload", catalog.download(site), "sample.csv")
+            self.assertEqual(catalog.info[site]["attackCounts"], info["attackCounts"])
+        self.assertIsNone(catalog.issue())
+        only_one = catalog.samples["A"].query("label != 4").to_csv(index=False)
+        with self.assertRaisesRegex(ValueError, "two attack"):
+            catalog.select("A", "upload", only_one, "single.csv")
+
     def test_thresholds(self):
         self.assertEqual([extra_epochs(f) for f in [0.0, .79999, .8, .89, .9, .90001, 1]],
                          [4, 4, 2, 2, 2, 0, 0])
@@ -24,16 +37,17 @@ class ImprovementTests(unittest.TestCase):
         catalog.select("A","C")
         catalog.select("C","A")
         study = Improvement(catalog)
-        self.assertEqual([c.attack for c in study.clients],[3,2,1])
+        self.assertEqual([c.attacks for c in study.clients],[(3,6),(2,5),(1,4)])
         for client in study.clients:
-            self.assertEqual(set(client.vy),{0,client.attack})
-            self.assertEqual(len(client.vy),1200)
+            self.assertEqual(set(client.vy),{0,*client.attacks})
+            self.assertEqual(len(client.vy),2100)
         y = study.experiment.test[1]
-        groups = test_partitions(y)
+        groups = test_partitions(y, study.clients)
         np.testing.assert_array_equal(np.sort(np.concatenate(list(groups.values()))),np.arange(len(y)))
-        for attack, idx in groups.items():
-            self.assertEqual(len(idx),2000)
-            self.assertEqual(set(y[idx]),{0,attack})
+        for client in study.clients:
+            idx = groups[client.site]
+            self.assertEqual(len(idx),3500)
+            self.assertEqual(set(y[idx]),{0,*client.attacks})
 
     def test_workflow(self):
         http = server.app.test_client()
@@ -67,12 +81,12 @@ class ImprovementTests(unittest.TestCase):
         test=study.experiment.test
         study.experiment.test=None
         checked=post("check").json
-        self.assertEqual(checked["weakest"],["C"])
-        self.assertEqual([r["epochs"] for r in checked["rows"]],[2,0,4])
+        self.assertEqual(checked["weakest"],["A"])
+        self.assertEqual([r["epochs"] for r in checked["rows"]],[4,2,4])
         result=post("improve").json
-        self.assertEqual(result["extraEpochs"],6)
+        self.assertEqual(result["extraEpochs"],10)
         self.assertTrue(result["detectorReady"])
-        self.assertEqual(result["weak"],2)
+        self.assertEqual(result["weak"],3)
         self.assertGreater(result["extraSeconds"],0)
         self.assertEqual(post("improve").status_code,400)
         for row in result["rows"]:
@@ -81,8 +95,8 @@ class ImprovementTests(unittest.TestCase):
             np.testing.assert_array_equal(old,new)
         study.experiment.test=test
         final=post("compare").json["comparison"]
-        self.assertEqual(final["before"]["count"],6000)
-        self.assertEqual(final["after"]["count"],6000)
+        self.assertEqual(final["before"]["count"],10500)
+        self.assertEqual(final["after"]["count"],10500)
         self.assertGreater(final["rows"][2]["after"]["f1"],final["rows"][2]["before"]["f1"])
         for k in ["before","after"]:
             self.assertAlmostEqual(final[k]["accuracy"],np.mean([r[k]["accuracy"] for r in final["rows"]]))
@@ -99,14 +113,14 @@ class ImprovementTests(unittest.TestCase):
             if activity=="Random attack":
                 self.assertNotEqual(item["activity"],"Normal")
         result=post("batch").json
-        self.assertEqual(result["count"],2400)
+        self.assertEqual(result["count"],4200)
         self.assertGreater(result["matrix"][3][3]/600,.90)
         sample=http.get("/api/improvement/flows.csv").get_data(as_text=True)
         raw=pd.read_csv(StringIO(sample))
         data=http.get("/api/improvement/batch").json["rows"]
         prediction=model.predict(encode(raw))
         self.assertEqual([r["prediction"] for r in data],[LABELS[p] for p in prediction])
-        self.assertEqual(len(list(csv.DictReader(StringIO(http.get("/api/improvement/batch.csv").get_data(as_text=True))))),2400)
+        self.assertEqual(len(list(csv.DictReader(StringIO(http.get("/api/improvement/batch.csv").get_data(as_text=True))))),4200)
         # Duplicate flows with different truth labels must receive identical predictions.
         duplicate=raw.iloc[[2,2]].copy()
         duplicate["label"]=["Normal","Brute force"]
@@ -126,9 +140,9 @@ class ImprovementTests(unittest.TestCase):
         self.assertEqual(http.get("/api/history").json,[])
         # Force rejected and tied trial scores to cover both rollback paths.
         study.result=checked
-        with patch("improvement.validate",side_effect=[{"f1":0.0},checked["rows"][2]["before"]]+[{"f1":0.0}]*3):
+        with patch("improvement.validate",side_effect=[{"f1":0.0}]*2+[checked["rows"][2]["before"]]+[{"f1":0.0}]*3):
             study.improve()
-        self.assertEqual([r["decision"] for r in study.result["rows"]],["Restored","Skipped","Restored"])
+        self.assertEqual([r["decision"] for r in study.result["rows"]],["Restored","Restored","Restored"])
         self.assertTrue(all(m is study.global_model for m in study.selected.values()))
         self.assertEqual(study.result["retainedEpochs"],0)
         self.assertIsNone(study.improved)

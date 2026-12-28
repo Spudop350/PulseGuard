@@ -13,7 +13,7 @@ from sklearn.metrics import accuracy_score, precision_recall_fscore_support, con
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "flows.csv.gz"
-LABELS = ["Normal", "DoS", "Port scanning", "Brute force"]
+LABELS = ["Normal", "DoS", "Port scanning", "Brute force", "DDoS", "OS fingerprinting", "HTTP flood"]
 SITES = "ABC"
 NUM = ["duration", "src_bytes", "dst_bytes", "src_pkts", "dst_pkts", "src_ip_bytes", "dst_ip_bytes", "dst_port"]
 LEGACY_FEATURES = NUM + ["proto", "conn_state"]
@@ -73,7 +73,8 @@ class Hospital:
         self.x, self.y = split_xy(frame)
         self.vx, self.vy = split_xy(validation)
         self.n = len(self.y)
-        self.attack = int(self.y.max())
+        self.attacks = tuple(int(i) for i in np.unique(self.y) if i)
+        self.specialty = " + ".join(LABELS[i] for i in self.attacks)
         self.baseline = initial(self.n)
         self.deployed = None
 
@@ -82,7 +83,7 @@ class Hospital:
         seed = SEED + SITES.index(self.site) + 3*epoch
         order = np.random.default_rng(seed).permutation(self.n)
         network = self.baseline if model is None else model
-        network.partial_fit(self.x[order], self.y[order], classes=np.arange(4))
+        network.partial_fit(self.x[order], self.y[order], classes=np.arange(len(LABELS)))
 
     def with_weights(self, weights):
         model = deepcopy(self.baseline)
@@ -103,7 +104,7 @@ class Hospital:
         # The boosted trees can split the continuous port value directly.
         forest.fit(self.x[:, :-PORT_BINS], self.y)
         normal = np.count_nonzero(self.y == 0)
-        return self.attack, forest, np.log((self.n - normal) / normal)
+        return self.attacks, forest, np.log(np.bincount(self.y)[list(self.attacks)] / normal)
 
     def prepare_validation(self, specialists):
         # Only network weights change during the rounds. Keep fixed scores local.
@@ -130,12 +131,11 @@ def fedavg(updates):
 def tree_evidence(specialists, x):
     """Put local attack-vs-normal log odds on a common scale."""
     scores = np.zeros((len(x), len(LABELS)))
-    for attack, forest, log_prior in specialists:
-        # The learned classes in ascending order are [Normal, this site's attack].
-        p = np.clip(forest.predict_proba(x[:, :-PORT_BINS])[:, 1], 1e-4, 1 - 1e-4)
-        scores[:, attack] = np.log(p) - np.log1p(-p) - log_prior
-        if attack == 3:
-            scores[:, attack] += np.log(BRUTE_ODDS_FACTOR)
+    for attacks, forest, log_prior in specialists:
+        p = np.clip(forest.predict_proba(x[:, :-PORT_BINS]), 1e-6, 1)
+        scores[:, list(attacks)] = np.log(p[:, 1:]) - np.log(p[:, :1]) - log_prior
+        if 3 in attacks:
+            scores[:, 3] += np.log(BRUTE_ODDS_FACTOR)
     return scores
 
 
@@ -161,9 +161,8 @@ class SharedDetector:
 
 def classify(model, x, attack=None):
     probabilities = model.predict_proba(x)
-    # A specialist has only learned two labels. Keep the four aligned output
-    # units for averaging but choose its answer only among observed classes.
-    labels = np.arange(4) if attack is None else np.array([0,attack])
+    # Local prediction is restricted to the three labels seen at this site.
+    labels = np.arange(len(LABELS)) if attack is None else np.array([0,*attack])
     pred = labels[probabilities[:,labels].argmax(axis=1)]
     return pred, probabilities[np.arange(len(pred)),pred]
 
@@ -173,7 +172,7 @@ def evaluate(model, xy, version, attack=None):
     pred,_ = classify(model,x,attack)
     p,r,f,_ = precision_recall_fscore_support(y,pred,average="macro",zero_division=0)
     return dict(accuracy=float(accuracy_score(y,pred)),precision=float(p),recall=float(r),
-                f1=float(f), matrix=confusion_matrix(y,pred,labels=range(4)).tolist(),
+                f1=float(f), matrix=confusion_matrix(y,pred,labels=range(len(LABELS))).tolist(),
                 count=len(y),version=version)
 
 class Federation:
@@ -182,13 +181,13 @@ class Federation:
         self.clients = []
         for site in SITES:
             frame = catalog.frames[site]
-            source = SITES[int(frame.label.max())-1]
-            validation = df[(df.site==source)&(df.split=="validation")]
+            attacks = set(frame.label) - {0}
+            validation = df[(df.split=="validation") & (df.label.isin(attacks) | ((df.label==0) & (df.site==site)))]
             self.clients.append(Hospital(site,frame,validation))
         self.test = split_xy(df[df.split=="test"])
-        self.pool = [df.loc[(df.split=="simulation") & (df.label==i),FEATURES].to_dict("records") for i in range(4)]
+        self.pool = [df.loc[(df.split=="simulation") & (df.label==i),FEATURES].to_dict("records") for i in range(len(LABELS))]
         self.examples = [self.pool[0], [r for r in self.pool[1] if r["src_pkts"]>=10 and r["dst_pkts"]==0],
-                         self.pool[2], [r for r in self.pool[3] if r["dst_port"] in (21,22)]]
+                         self.pool[2], [r for r in self.pool[3] if r["dst_port"] in (21,22)], *self.pool[4:]]
         # Guided buttons always replay a representative held-out example,
         # chosen without consulting the model or its predictions.
         self.guided = []
@@ -208,10 +207,10 @@ class Federation:
             for c in self.clients:
                 c.train_epoch(epoch)
             if report:
-                report(epoch+1, [float(np.mean(classify(c.baseline,c.vx,c.attack)[0]==c.vy))
+                report(epoch+1, [float(np.mean(classify(c.baseline,c.vx,c.attacks)[0]==c.vy))
                                   for c in self.clients])
                 time.sleep(.08)
-        self.local_scores = {c.site:evaluate(c.baseline,self.test,0,c.attack) for c in self.clients}
+        self.local_scores = {c.site:evaluate(c.baseline,self.test,0,c.attacks) for c in self.clients}
         if self.path.is_file():
             try:
                 with np.load(self.path,allow_pickle=False) as saved:
@@ -229,7 +228,7 @@ class Federation:
     def metrics(self):
         return dict(version=self.version, local=self.local_scores,
                     shared=self.global_score, saved=self.saved and self.path.is_file(),
-                    specialties={c.site:LABELS[c.attack] for c in self.clients})
+                    specialties={c.site:c.specialty for c in self.clients})
 
     def prepare_specialists(self):
         # Rebuild deterministically from matching training data on checkpoint load.
@@ -289,7 +288,7 @@ class Federation:
 
     def generate(self, rng, activity, varied=False):
         # Synthetic variant of an unseen, non-test flow. Keep packet counts and bytes consistent.
-        i = rng.randrange(4) if activity=="Random" else LABELS.index(activity)
+        i = rng.randrange(len(LABELS)) if activity=="Random" else LABELS.index(activity)
         if not varied and activity!="Random":
             return dict(activity=activity,features=self.guided[i].copy())
         source = self.pool if activity=="Random" else self.examples
@@ -304,7 +303,7 @@ class Federation:
             pred,confidence = classify(model,x,attack)
             return [dict(prediction=LABELS[i],confidence=float(p))
                     for i,p in zip(pred,confidence,strict=True)]
-        local = results(hospital.baseline,hospital.attack)
+        local = results(hospital.baseline,hospital.attacks)
         if hospital.deployed is None:
             return local
         return [dict(**shared,before=before)

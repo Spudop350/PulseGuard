@@ -32,7 +32,7 @@ function Steps({ study: s, disabled, act, issue, pending }) {
   const current =
     s.stage === "compared" ? 4 : steps.findIndex((row) => row[2] === s.stage);
   const tips = [
-    "Train one four-class neural network from a common starting point. The baseline runs 30 rounds of plain FedAvg.",
+    "Train one seven-class neural network from a common starting point. The baseline runs 30 rounds of plain FedAvg.",
     "The global network is ready. Check it separately on each hospital’s validation flows.",
     "Only hospitals at or below 90% F1 get extra neural training. Each hospital also trains a boosted tree model.",
     "Decisions are locked. Compare both approaches on the reserved test flows.",
@@ -164,10 +164,12 @@ function ValidationCard({ client, row: r, lowest }) {
             <small>Normal</small>
             <b>{fmt(client.normal)}</b>
           </div>
-          <div className="studyLine">
-            <small>{client.attack}</small>
-            <b>{fmt(client.attacks)}</b>
-          </div>
+          {Object.entries(client.attackCounts).map(([name, count]) => (
+            <div className="studyLine" key={name}>
+              <small>{name}</small>
+              <b>{fmt(count)}</b>
+            </div>
+          ))}
           <div className="studyLine">
             <small>Validation F1</small>
             <b>Pending</b>
@@ -309,9 +311,9 @@ function Comparison({ study: s }) {
         </table>
       </div>
       <div className="studyStress">
-        <h3>What if every hospital sees all three attacks?</h3>
+        <h3>What if every hospital sees all six attacks?</h3>
         <p>
-          On the full four-class test set, average accuracy across hospitals
+          On the full seven-class test set, average accuracy across hospitals
           went from {pct(c.before.accuracy)} to {pct(c.allTraffic)}. This second
           check shows whether specializing makes other traffic harder to
           recognize.
@@ -420,8 +422,8 @@ export default function Improvement({ data, busy, run, request, go }) {
         <span>Below 80% · 4 epochs</span>
       </div>
       <small>
-        Each site has 1,200 validation flows. F1 balances precision and recall.
-        We average F1 for normal traffic and that hospital’s attack equally.
+        Each site has 2,100 validation flows. F1 balances precision and recall.
+        We average F1 for normal traffic and both local attacks equally.
         Extra training updates a local copy only. Keep it if F1 rises on the
         same validation set. Otherwise restore the global model.
       </small>
@@ -456,7 +458,7 @@ export default function Improvement({ data, busy, run, request, go }) {
         <p>
           Each extra epoch applies 20% of its weight change. Candidate models
           combine the local update with three boosted tree models. Each hospital
-          checks a small set of weights for its own attack using validation F1.
+          checks a small set of weights for its two attacks using validation F1.
           A tie or decline restores the plain global network. The server
           averages the retained neural weights and adds the boosted trees. Only
           a gain in mean validation F1 enables auto-detection. Training time

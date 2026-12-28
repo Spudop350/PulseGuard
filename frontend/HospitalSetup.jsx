@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 const format = (value) => value.toLocaleString("en");
-const samples = { A: "DoS", B: "Port scanning", C: "Brute force" };
+import { samples, labels } from "./labels";
 const tones = ["#62afff", "#ac93ff", "#ffb661"];
 
 // The pulses illustrate learning. Progress and scores come from completed epochs.
@@ -113,7 +113,7 @@ function Client({ client: c, index, setup, run, busy, request }) {
           </span>
           <h3>Hospital {c.hospital}</h3>
         </div>
-        <span className="clientTag">{c.attack}</span>
+        <span className="clientTag">2 attacks</span>
       </div>
       <div className="networkBox">
         <Neurons running={setup.running} ready={setup.ready} />
@@ -157,7 +157,7 @@ function Client({ client: c, index, setup, run, busy, request }) {
         >
           {Object.entries(samples).map(([k, v]) => (
             <option key={k} value={k}>
-              Sample · {v}
+              {v.join(" + ")}
             </option>
           ))}
           {c.source === "upload" && (
@@ -170,15 +170,14 @@ function Client({ client: c, index, setup, run, busy, request }) {
         <span>{c.filename}</span>
       </div>
       <div className="dist">
-        <span style={{ width: (100 * c.normal) / c.n + "%" }} />
+        {[c.normal, ...Object.values(c.attackCounts)].map((n, i) => (
+          <span key={i} style={{ width: (100 * n) / c.n + "%" }} />
+        ))}
       </div>
-      <div className="between counts">
-        <span>
-          Normal <b>{format(c.normal)}</b>
-        </span>
-        <span>
-          {c.attack} <b>{format(c.attacks)}</b>
-        </span>
+      <div className="counts">
+        {Object.entries({ Normal: c.normal, ...c.attackCounts }).map(([label, n]) => (
+          <span key={label}>{label} <b>{format(n)}</b></span>
+        ))}
       </div>
       <div className="cardActions">
         <input
@@ -347,9 +346,9 @@ export default function HospitalSetup({
           or OTH.
         </p>
         <p>
-          Use Normal and one attack label per file (DoS, Port scanning or Brute
-          force). Include at least two distinct examples of each label. Assign a
-          different attack to each hospital. Each UTF-8 CSV can have up to
+          Use Normal and two attack labels per file. Choose from {labels.slice(1).join(", ")}.
+          Include at least two distinct examples per label. Assign each attack to
+          exactly one hospital. Each UTF-8 CSV can have up to
           30,000 rows and 4 MiB. Exact duplicates are removed. Keep evaluation
           rows out of the training set.
         </p>

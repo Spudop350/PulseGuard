@@ -25,32 +25,32 @@ def extra_epochs(f1):
 
 
 def measure(actual, predicted, labels):
-    # The four-class prediction is unrestricted. Wrong-class answers are misses.
+    # The seven-class prediction is unrestricted. Wrong-class answers are misses.
     return dict(count=len(actual), accuracy=float(np.mean(actual == predicted)),
                 f1=float(f1_score(actual, predicted, labels=labels,
                                   average="macro", zero_division=0)))
 
 
 def validate(client, model):
-    return measure(client.vy, model.predict(client.vx), [0, client.attack])
+    return measure(client.vy, model.predict(client.vx), [0, *client.attacks])
 
 
 class LocalDetector:
     """Calibrate one specialist's operating point using only its local validation rows."""
     def __init__(self, model, client):
         self.model = model
-        self.attack = client.attack
+        self.attacks = client.attacks
         p = model.predict_proba(client.vx)
         def objective(factor):
             adjusted = p.copy()
-            adjusted[:, self.attack] *= factor
-            return measure(client.vy, adjusted.argmax(axis=1), [0,self.attack])["f1"]
+            adjusted[:, self.attacks] *= factor
+            return measure(client.vy, adjusted.argmax(axis=1), [0,*self.attacks])["f1"]
         # A small predetermined grid, with no adjustment preferred on ties.
         self.factor = max((1.0, .75, 1.5, .5, 2.0), key=objective)
 
     def predict_proba(self, x):
         p = self.model.predict_proba(x)
-        p[:, self.attack] *= self.factor
+        p[:, self.attacks] *= self.factor
         return p / p.sum(axis=1, keepdims=True)
 
     def predict(self, x):
@@ -70,12 +70,12 @@ def adapt(client, global_model, epochs):
     return candidate, perf_counter() - start
 
 
-def test_partitions(labels):
-    """Mirror each validation mix. Assign each test row exactly once by specialty."""
+def test_partitions(labels, clients):
+    """Give each site its two attacks and a disjoint third of normal rows."""
     normals = np.flatnonzero(labels == 0)
     return {
-        attack: np.concatenate((normals[attack - 1::len(SITES)], np.flatnonzero(labels == attack)))
-        for attack in range(1, len(LABELS))
+        c.site: np.concatenate((normals[i::len(clients)], np.flatnonzero(np.isin(labels, c.attacks))))
+        for i, c in enumerate(clients)
     }
 
 
@@ -131,7 +131,7 @@ class Improvement:
         rows = []
         for c in self.clients:
             before = validate(c, self.global_model)
-            rows.append(dict(site=c.site, attack=LABELS[c.attack], before=before,
+            rows.append(dict(site=c.site, attack=c.specialty, before=before,
                              epochs=extra_epochs(before["f1"])))
         lowest = min(r["before"]["f1"] for r in rows)
         self.result.update(stage="checked", rows=rows,
@@ -183,32 +183,32 @@ class Improvement:
         if self.result["stage"] != "improved":
             raise ValueError("Complete the validation decisions before final testing.")
         x, y = self.experiment.test
-        indices = test_partitions(y)
+        indices = test_partitions(y, self.clients)
         base = self.global_model.predict(x)
         personalized = np.empty_like(base)
         rows = []
         for c in self.clients:
-            mask = indices[c.attack]
+            mask = indices[c.site]
             after = self.selected[c.site].predict(x)
             personalized[mask] = after[mask]
-            labels = [0, c.attack]
-            rows.append(dict(site=c.site, attack=LABELS[c.attack],
+            labels = [0, *c.attacks]
+            rows.append(dict(site=c.site, attack=c.specialty,
                              before=measure(y[mask], base[mask], labels),
                              after=measure(y[mask], after[mask], labels),
                              allTraffic=float(np.mean(y == after))))
         # The pooled metric counts each record once. The secondary stress check
-        # instead asks how each copy handles the complete four-class mix.
+        # instead asks how each copy handles the complete seven-class mix.
         # Evaluate the actual deployed model and its component baselines on all
-        # four classes. No per-row decisions depend on the test labels.
+        # seven classes. No per-row decisions depend on the test labels.
         test = self.experiment.test
-        shared = dict(local={c.site:evaluate(self.locals[c.site],test,0,c.attack)
+        shared = dict(local={c.site:evaluate(self.locals[c.site],test,0,c.attacks)
                              for c in self.clients},
                       fedavg=evaluate(self.global_model,test,1),
                       withTrees=evaluate(SharedDetector(self.global_model,self.experiment.specialists),test,1),
                       improved=evaluate(self.improved,test,2) if self.improved is not None else None)
         self.result.update(stage="compared", comparison=dict(shared=shared,
-            rows=rows, before=measure(y, base, range(4)),
-            after=measure(y, personalized, range(4)),
+            rows=rows, before=measure(y, base, range(len(LABELS))),
+            after=measure(y, personalized, range(len(LABELS))),
             allTraffic=float(np.mean([r["allTraffic"] for r in rows]))))
 
     def simulate(self, activity, rng):

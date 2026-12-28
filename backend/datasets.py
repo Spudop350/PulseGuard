@@ -10,13 +10,16 @@ MAX_FILE = 4 * 1024 * 1024
 LIMIT = 30000
 
 
+ALIASES = {name.lower().replace(" ", ""): i for i, name in enumerate(LABELS)}
+ALIASES.update({str(i): i for i in range(len(LABELS))})
+ALIASES.update({"benign": 0, "portscan": 2})
+
+
 def label_id(value):
     token = str(value).strip().lower().replace(" ", "").replace("_", "").replace("-", "")
-    aliases = {"0":0, "1":1, "2":2, "3":3, "normal":0, "benign":0, "dos":1,
-               "portscan":2, "portscanning":2, "bruteforce":3}
-    if token not in aliases:
-        raise ValueError("Label must be Normal, DoS, Port scanning or Brute force.")
-    return aliases[token]
+    if token not in ALIASES:
+        raise ValueError("Supported labels: " + ", ".join(LABELS))
+    return ALIASES[token]
 
 
 def parse_csv(raw, *, evaluation=False):
@@ -62,8 +65,8 @@ def parse_csv(raw, *, evaluation=False):
     if evaluation:
         return df  # Preserve every supplied row and its original position.
     labels=set(df.label)
-    if 0 not in labels or len(labels)!=2:
-        raise ValueError("Each hospital needs Normal and exactly one attack category.")
+    if 0 not in labels or len(labels)!=3:
+        raise ValueError("Each hospital needs Normal and exactly two attack categories.")
     df=df.drop_duplicates().reset_index(drop=True)
     if df.duplicated(FEATURES).any():
         raise ValueError("Identical flows have conflicting labels.")
@@ -112,15 +115,15 @@ class Catalog:
         fingerprint=keys(df)
         if fingerprint & self.reserved:
             raise ValueError("This file includes reserved test, validation or lab rows. Remove them before training.")
-        attack=int(df.label.max())
+        counts={LABELS[i]:int(n) for i,n in df.label.value_counts().sort_index().items() if i}
         self.frames[site]=df
         self.fingerprints[site]=fingerprint
-        self.info[site]=dict(hospital=site,source=source,filename=filename,attack=LABELS[attack],
-                             normal=int((df.label==0).sum()),attacks=int((df.label==attack).sum()),n=len(df))
+        self.info[site]=dict(hospital=site,source=source,filename=filename,attack=" + ".join(counts),attackCounts=counts,
+                             normal=int((df.label==0).sum()),attacks=int((df.label!=0).sum()),n=len(df))
 
     def issue(self):
-        if len({v["attack"] for v in self.info.values()})!=3:
-            return "Choose a different attack at each hospital to cover all three categories."
+        if {a for v in self.info.values() for a in v["attackCounts"]} != set(LABELS[1:]):
+            return "Assign each of the six attack categories to exactly one hospital."
         if any(self.fingerprints[a] & self.fingerprints[b] for a,b in ("AB","AC","BC")):
             return "Two hospitals share training rows. Use distinct records for each hospital."
         return None

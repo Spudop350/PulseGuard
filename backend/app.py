@@ -159,7 +159,7 @@ def demo():
     batch = []
     for minute in reversed(range(30)):
         for _ in range(rng.randint(3,19)):
-            activity = rng.choices(LABELS,weights=[75,10,9,6])[0]
+            activity = rng.choices(LABELS,weights=[75,5,5,4,4,4,3])[0]
             batch.append((fed.generate(rng,activity,True),rng.choice(SITES),
                           now-minute*60000-rng.randrange(60000)))
     batch.sort(key=lambda item:item[2])
